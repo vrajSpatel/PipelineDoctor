@@ -1,0 +1,88 @@
+PIPELINE DOCTOR - TECHNOLOGIES USED
+===================================
+
+Versions are the ones installed when the project was built and tested.
+Minimum versions are in pyproject.toml and frontend/package.json.
+
+
+LANGUAGES
+---------
+Python 3.11+            Backend, checks, scheduler, demo pipeline, chaos script
+                        (tested on 3.13 locally, 3.12 in Docker and CI)
+JavaScript (ES modules) Dashboard
+SQL                     Check queries (built with SQLAlchemy Core), custom SQL checks,
+                        chaos commands (ALTER TABLE, DELETE)
+YAML                    Check configuration per table
+
+
+BACKEND
+-------
+FastAPI 0.168           REST API for the dashboard (tables, metrics, incidents, config)
+Uvicorn 0.58            ASGI server that runs the API
+SQLAlchemy 2.0.59       One query layer for every monitored database, plus the ORM for
+                        the metadata store. Pinned below 2.1 because duckdb-engine does
+                        not support 2.1 reflection yet.
+APScheduler 3.11        Runs each table's checks on its own interval (one job per table,
+                        coalescing, max one instance at a time)
+Pydantic 2.14           Validates the YAML config (each check type has its own params
+                        model that rejects unknown keys) and API responses
+PyYAML 6.0              Reads the config file
+httpx 0.29              Sends Discord and Slack webhooks; MockTransport in tests
+python-dotenv 1.2       Loads .env for local runs
+
+
+DATABASES
+---------
+PostgreSQL 16           Metadata store (check runs, metric history, incidents, alerts)
+                        and the demo "shop" database in Docker
+SQLite                  Local runs without Docker, and a monitored dialect in tests
+DuckDB 2.0              Monitored dialect, covered by the test suite
+  duckdb-engine 0.17    SQLAlchemy dialect for DuckDB
+MySQL                   Supported through SQLAlchemy + PyMySQL (driver installed, queries
+                        written to be MySQL safe). Not covered by automated tests yet.
+psycopg 3.3             PostgreSQL driver
+PyMySQL 1.2             MySQL driver
+
+
+DATA QUALITY / ANOMALY DETECTION (written in this project, no extra library)
+--------------------------------
+Freshness, volume, schema drift, completeness, uniqueness, distribution and custom SQL
+checks, each a small class registered in a plugin-style registry.
+Fixed thresholds, z-score on the last N runs, and a day-of-week + hour baseline that uses
+median and MAD (median absolute deviation) so one bad week does not skew it.
+
+
+FRONTEND
+--------
+React 19.3              Dashboard UI
+React Router 7.18       Pages: health grid, table detail, incidents, incident detail, config
+Recharts 3.11           Metric history charts with expected-range bands and incident markers
+Tailwind CSS 4.3        Styling (through the @tailwindcss/vite plugin)
+Vite 7.3                Dev server (proxies /api to the backend) and production build
+
+
+TESTING AND QUALITY
+-------------------
+pytest 9.2              Backend tests (checks, anomaly math, incidents, alerts, runner,
+                        API, end-to-end chaos scenarios)
+testcontainers 4.15     Starts a throwaway PostgreSQL container for tests when Docker is
+                        available (always in CI)
+Vitest 3.2              Frontend tests
+Testing Library         @testing-library/react 16.3, jest-dom 6.9, user-event 14.6
+jsdom 26.1              Browser environment for Vitest
+ruff 0.17               Python linter
+
+
+INFRASTRUCTURE
+--------------
+Docker                  Images for the API/generator (python:3.12-slim) and the dashboard
+Docker Compose          Starts PostgreSQL, the demo generator, the API and the dashboard
+nginx 1.27              Serves the built dashboard and proxies /api to the backend
+GitHub Actions          CI: ruff + pytest on PostgreSQL, Vitest + build, Docker image build
+Node.js 22              Frontend tooling
+
+
+INTEGRATIONS
+------------
+Discord incoming webhooks   Incident opened / resolved alerts
+Slack incoming webhooks     Incident opened / resolved alerts

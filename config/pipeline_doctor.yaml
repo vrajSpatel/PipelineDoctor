@@ -1,0 +1,120 @@
+# Pipeline Doctor configuration: what to watch and how.
+#
+# ${VAR} and ${VAR:-default} are replaced with environment variables, so
+# connection strings and passwords stay in .env and out of git.
+
+datasources:
+  shop:
+    url: ${SHOP_DATABASE_URL:-sqlite:///shop.db}
+    description: Demo e-commerce database written by demo/generator.py
+
+defaults:
+  schedule_seconds: 60
+
+tables:
+  - datasource: shop
+    table: orders
+    description: Raw orders, loaded in batches every minute
+    owner: data-platform
+    timestamp_column: updated_at
+    sensitive_columns: [customer_email]
+    schedule_seconds: 30
+    checks:
+      - type: freshness
+        name: freshness
+        description: New orders keep arriving
+        max_age_minutes: 2
+
+      - type: volume
+        name: volume
+        description: The latest load has a normal number of rows
+        batch_column: loaded_at
+        method: day_of_week        # falls back to z-score until 3 weeks of history exist
+        zscore_threshold: 3
+        history_runs: 14
+        min_history: 5
+        min_rows: 1
+
+      - type: schema_drift
+        name: schema
+        description: No columns added, removed, renamed or retyped
+
+      - type: completeness
+        name: completeness
+        description: Key columns are filled in
+        columns: [customer_id, amount, category]
+        max_null_rate: 0.02
+        recent_minutes: 10   # only rows from the last 10 minutes (by updated_at)
+
+      - type: uniqueness
+        name: uniqueness
+        description: Each order_id appears once
+        columns: [order_id]
+
+      - type: distribution
+        name: category_values
+        description: No categories the shop does not sell
+        category_columns: [category]
+        recent_minutes: 10
+
+      - type: distribution
+        name: amount_distribution
+        severity: warning
+        description: Order amounts look normal
+        numeric_columns: [amount]
+        category_columns: [status, currency]
+        allowed_values:
+          status: [placed, paid, shipped]
+          currency: [CAD]
+        bounds:
+          amount: {min: 0, max: 20000}
+        recent_minutes: 15
+
+      - type: custom_sql
+        name: no_negative_amounts
+        severity: warning
+        description: Refunds live in another table, so amounts are never negative
+        sql: SELECT order_id, amount FROM orders WHERE amount < 0
+
+  - datasource: shop
+    table: customers
+    description: Customer sign-ups
+    owner: growth
+    timestamp_column: updated_at
+    sensitive_columns: [email]
+    schedule_seconds: 60
+    checks:
+      - type: freshness
+        name: freshness
+        max_age_minutes: 45   # sign-ups are sparse at night (about one every 7 min)
+      - type: schema_drift
+        name: schema
+      - type: completeness
+        name: completeness
+        columns: [customer_id, email, country]
+        max_null_rate: 0.0
+      - type: uniqueness
+        name: uniqueness
+        columns: [customer_id]
+      - type: distribution
+        name: country_values
+        category_columns: [country]
+
+  - datasource: shop
+    table: daily_sales
+    description: Daily revenue per category, rebuilt from orders every minute
+    owner: finance-analytics
+    timestamp_column: refreshed_at
+    schedule_seconds: 60
+    checks:
+      - type: freshness
+        name: freshness
+        max_age_minutes: 3
+      - type: schema_drift
+        name: schema
+      - type: uniqueness
+        name: uniqueness
+        columns: [sales_date, category]
+      - type: custom_sql
+        name: revenue_not_negative
+        sql: SELECT sales_date, category, revenue FROM daily_sales WHERE revenue < 0 OR order_count <= 0

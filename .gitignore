@@ -1,0 +1,42 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local databases (SQLite / DuckDB) created when running without Docker
+*.db
+*.db-wal
+*.db-shm
+*.duckdb
+*.duckdb.wal
+
+# Demo run outputs (the numbers that matter are copied into METRICS.md)
+demo/results/*.json
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Personal planning notes
+2 Pipeline Doctor.md
+INTERVIEW_NOTES.md
